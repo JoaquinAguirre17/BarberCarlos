@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
 import BookingPage from './pages/BookingPage'
 import OwnerPage from './pages/OwnerPage'
+import ReviewPage from './pages/ReviewPage'
 import Header from './components/Header'
 import Toast from './components/Toast'
 import useToast from './hooks/useToast'
@@ -39,6 +40,7 @@ export default function App() {
       <Header shopName={settings?.shopName} token={token} logout={logout} />
       <Routes>
         <Route path="/" element={<BookingPage settings={settings} setToast={setToast} />} />
+        <Route path="/review/:token" element={<ReviewPage setToast={setToast} />} />
         <Route path="/owner/*" element={<OwnerPage token={token} setToken={setToken} setToast={setToast} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

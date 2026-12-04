@@ -40,11 +40,11 @@ export default function OwnerCalendar({ token, setToken, setToast }) {
 
   async function updateStatus(id, status) {
     try {
-      await api(`/api/admin/appointments/${encodeURIComponent(id)}`, {
+      const result = await api(`/api/admin/appointments/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       }, token)
-      setAppointments((current) => current.map((item) => item.id === id ? { ...item, status } : item))
+      setAppointments((current) => current.map((item) => item.id === id ? { ...item, status, reviewToken: result.reviewToken || item.reviewToken } : item))
       setToast({ message: 'Estado del turno actualizado.', kind: 'success' })
     } catch (error) {
       if (error.status === 401) {
@@ -137,6 +137,14 @@ export default function OwnerCalendar({ token, setToken, setToast }) {
                 <p>{item.service || 'Servicio'}</p>
                 <a href={`tel:${item.phone}`}>{item.phone || 'Sin teléfono'}</a>
                 {item.notes && <p className="appointment-note">“{item.notes}”</p>}
+                {item.status === 'completed' && item.reviewToken && item.phone && (
+                  <a
+                    className="whatsapp-review-link"
+                    href={`https://wa.me/${item.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola ${item.name || ''}, gracias por visitarnos. ¿Nos dejas tu reseña? ${window.location.origin}/review/${item.reviewToken}`)}`}
+                    rel="noreferrer"
+                    target="_blank"
+                  >Enviar encuesta por WhatsApp ↗</a>
+                )}
               </div>
               <div className="appointment-actions">
                 <span className={`status-badge status-${item.status}`}>{statusLabels[item.status] || 'Pendiente'}</span>

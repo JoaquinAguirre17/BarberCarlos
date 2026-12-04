@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, money } from '../lib/api'
 import { dateKey, formatDate } from '../lib/dates'
+import PublicReviews from '../components/PublicReviews'
 
 export default function BookingPage({ settings, setToast }) {
   const [serviceId, setServiceId] = useState('')
@@ -111,8 +112,9 @@ export default function BookingPage({ settings, setToast }) {
               <input id="customer-name" name="name" type="text" placeholder="¿Cómo te llamas?" autoComplete="name" minLength="2" maxLength="80" required />
             </label>
             <label className="field-label" htmlFor="customer-phone">Teléfono / WhatsApp
-              <input id="customer-phone" name="phone" type="tel" placeholder="Ej. 11 1234 5678" autoComplete="tel" minLength="6" maxLength="30" required />
+              <input id="customer-phone" name="phone" type="tel" placeholder="Ej. +54 9 11 1234 5678" autoComplete="tel" minLength="6" maxLength="30" required />
             </label>
+            <p className="phone-footnote">Incluye el código de país para poder enviar encuestas por WhatsApp.</p>
             <label className="field-label" htmlFor="customer-notes">Nota <span className="optional">(opcional)</span>
               <textarea id="customer-notes" name="notes" rows="2" maxLength="300" placeholder="¿Algo que debamos saber?" />
             </label>
@@ -145,6 +147,7 @@ export default function BookingPage({ settings, setToast }) {
           {!settings && <p className="muted">Cargando servicios...</p>}
         </div>
       </section>
+      <PublicReviews />
     </main>
   )
 }
