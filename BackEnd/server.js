@@ -15,7 +15,7 @@ const { ObjectId } = require("mongodb");
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 const jwtSecret = process.env.JWT_SECRET;
-const ownerEmail = process.env.OWNER_EMAIL;
+const ownerEmail = process.env.OWNER_EMAIL?.trim();
 const ownerPassword = process.env.OWNER_PASSWORD;
 const ownerPasswordHash = process.env.OWNER_PASSWORD_HASH;
 
@@ -135,6 +135,7 @@ function normalizeAppointment(item) {
     price: Number(item.price) || 0,
     status: item.status || "pending",
     notes: item.notes || item.nota || "",
+    reviewToken: item.reviewToken || null,
     createdAt: item.createdAt || null
   };
 }
@@ -246,6 +247,44 @@ app.get("/api/public/availability", async (req, res, next) => {
   }
 });
 
+app.get("/api/public/reviews", async (req, res, next) => {
+  try {
+    const records = await appointments.find(
+      { "review.approved": true },
+      { projection: { name: 1, nombre: 1, service: 1, servicio: 1, date: 1, fecha: 1, review: 1 } }
+    ).sort({ "review.submittedAt": -1 }).limit(24).toArray();
+    return res.json(records.map(item => ({
+      name: (item.name || item.nombre || "Cliente").trim().split(/\s+/)[0],
+      service: item.service || item.servicio || "",
+      date: item.date || item.fecha || "",
+      rating: item.review.rating,
+      comment: item.review.comment
+    })));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/public/reviews/:token", async (req, res, next) => {
+  try {
+    const { token } = req.params;
+    const { rating, comment } = req.body || {};
+    if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ error: "El enlace de reseña no es válido." });
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: "Selecciona una calificación de 1 a 5." });
+    if (typeof comment !== "string" || comment.trim().length < 3 || comment.trim().length > 500) {
+      return res.status(400).json({ error: "El comentario debe tener entre 3 y 500 caracteres." });
+    }
+    const result = await appointments.updateOne(
+      { reviewToken: token, status: "completed", review: { $exists: false } },
+      { $set: { review: { rating, comment: comment.trim(), submittedAt: new Date().toISOString(), approved: false } } }
+    );
+    if (!result.matchedCount) return res.status(404).json({ error: "El enlace ya se usó o el turno no está disponible para reseñas." });
+    return res.status(201).json({ message: "¡Gracias! Tu reseña quedó pendiente de aprobación." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.post("/api/public/appointments", async (req, res, next) => {
   try {
     const { name, phone, service: serviceId, date, time, notes } = req.body || {};
@@ -323,6 +362,81 @@ app.get("/api/admin/appointments", authenticate, async (req, res, next) => {
   }
 });
 
+app.get("/api/admin/statistics", authenticate, async (req, res, next) => {
+  try {
+    const month = typeof req.query.month === "string" ? req.query.month : "";
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: "El mes seleccionado no es válido." });
+    const [year, monthNumber] = month.split("-").map(Number);
+    const from = `${month}-01`;
+    const to = new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+    const records = await appointments.find({
+      $or: [
+        { date: { $gte: from, $lte: to } },
+        { fecha: { $gte: from, $lte: to } }
+      ]
+    }).toArray();
+    const stats = { total: records.length, pending: 0, confirmed: 0, completed: 0, cancelled: 0, noShow: 0, revenue: 0, reviews: 0, ratingTotal: 0, services: {} };
+    for (const item of records) {
+      const appointment = normalizeAppointment(item);
+      if (appointment.status === "pending") stats.pending++;
+      if (appointment.status === "confirmed") stats.confirmed++;
+      if (appointment.status === "completed") {
+        stats.completed++;
+        stats.revenue += appointment.price;
+      }
+      if (appointment.status === "cancelled" || appointment.status === "canceled") stats.cancelled++;
+      if (appointment.status === "no_show") stats.noShow++;
+      if (item.review) {
+        stats.reviews++;
+        stats.ratingTotal += Number(item.review.rating) || 0;
+      }
+      if (appointment.service) {
+        stats.services[appointment.service] = (stats.services[appointment.service] || 0) + 1;
+      }
+    }
+    stats.averageRating = stats.reviews ? Number((stats.ratingTotal / stats.reviews).toFixed(1)) : 0;
+    delete stats.ratingTotal;
+    return res.json(stats);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/reviews", authenticate, async (req, res, next) => {
+  try {
+    const records = await appointments.find(
+      { review: { $exists: true }, "review.approved": { $ne: true }, "review.rejected": { $ne: true } },
+      { projection: { name: 1, nombre: 1, service: 1, servicio: 1, date: 1, fecha: 1, review: 1 } }
+    ).sort({ "review.submittedAt": -1 }).toArray();
+    return res.json(records.map(item => ({
+      id: String(item._id),
+      name: item.name || item.nombre || "Cliente",
+      service: item.service || item.servicio || "",
+      date: item.date || item.fecha || "",
+      rating: item.review.rating,
+      comment: item.review.comment,
+      submittedAt: item.review.submittedAt
+    })));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch("/api/admin/reviews/:id", authenticate, async (req, res, next) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "La reseña no es válida." });
+    if (typeof req.body?.approved !== "boolean") return res.status(400).json({ error: "Indica si la reseña debe aprobarse." });
+    const result = await appointments.updateOne(
+      { _id: new ObjectId(req.params.id), review: { $exists: true } },
+      { $set: { "review.approved": req.body.approved, "review.rejected": !req.body.approved } }
+    );
+    if (!result.matchedCount) return res.status(404).json({ error: "No se encontró la reseña." });
+    return res.json({ message: req.body.approved ? "Reseña publicada." : "Reseña ocultada." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.patch("/api/admin/appointments/:id", authenticate, async (req, res, next) => {
   try {
     const statuses = ["pending", "confirmed", "cancelled", "completed", "no_show"];
@@ -333,7 +447,20 @@ app.patch("/api/admin/appointments/:id", authenticate, async (req, res, next) =>
       { $set: { status: req.body.status, updatedAt: new Date().toISOString() } }
     );
     if (!result.matchedCount) return res.status(404).json({ error: "No se encontró el turno." });
-    return res.json({ message: "Estado del turno actualizado." });
+    let reviewToken;
+    if (req.body.status === "completed") {
+      const candidate = crypto.randomBytes(32).toString("hex");
+      await appointments.updateOne(
+        { _id: new ObjectId(req.params.id), $or: [{ reviewToken: { $exists: false } }, { reviewToken: null }] },
+        { $set: { reviewToken: candidate } }
+      );
+      const appointment = await appointments.findOne(
+        { _id: new ObjectId(req.params.id) },
+        { projection: { reviewToken: 1 } }
+      );
+      reviewToken = appointment?.reviewToken;
+    }
+    return res.json({ message: "Estado del turno actualizado.", reviewToken });
   } catch (error) {
     return next(error);
   }
