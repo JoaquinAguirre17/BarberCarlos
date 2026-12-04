@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const path = require("path");
+const fs = require("fs");
 const crypto = require("crypto");
 const express = require("express");
 const cors = require("cors");
@@ -380,8 +381,17 @@ app.put("/api/admin/settings", authenticate, async (req, res, next) => {
 });
 
 const frontendBuild = path.resolve(__dirname, "..", "FrontEnd", "BarberCarlos", "dist");
+const frontendIndex = path.join(frontendBuild, "index.html");
 app.use(express.static(frontendBuild));
-app.get("*", (req, res) => res.sendFile(path.join(frontendBuild, "index.html")));
+app.get("*", (req, res) => {
+  if (req.path === "/api" || req.path.startsWith("/api/")) {
+    return res.status(404).json({ error: "Endpoint no encontrado." });
+  }
+  if (!fs.existsSync(frontendIndex)) {
+    return res.status(404).send("El frontend se publica como un servicio separado.");
+  }
+  return res.sendFile(frontendIndex);
+});
 
 app.use((error, req, res, next) => {
   console.error(error);
