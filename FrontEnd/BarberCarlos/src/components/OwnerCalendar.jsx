@@ -21,7 +21,12 @@ export default function OwnerCalendar({ token, setToken, setToast }) {
     const to = dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 0))
     const controller = new AbortController()
     api(`/api/admin/appointments?from=${from}&to=${to}`, { signal: controller.signal }, token)
-      .then(setAppointments)
+      .then((result) => {
+        if (!Array.isArray(result)) {
+          throw new Error('La API de turnos devolvió un formato inválido. Revisa la URL del backend.')
+        }
+        setAppointments(result)
+      })
       .catch((error) => {
         if (error.name === 'AbortError') return
         if (error.status === 401) {

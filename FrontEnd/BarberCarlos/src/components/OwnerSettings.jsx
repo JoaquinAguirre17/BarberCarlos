@@ -12,7 +12,12 @@ export default function OwnerSettings({ token, setToken, setToast }) {
   useEffect(() => {
     const controller = new AbortController()
     api('/api/admin/settings', { signal: controller.signal }, token)
-      .then(setSettings)
+      .then((result) => {
+        if (!Array.isArray(result.schedule) || !Array.isArray(result.services) || !Array.isArray(result.closedDates)) {
+          throw new Error('La configuración de la API está incompleta o tiene un formato inválido.')
+        }
+        setSettings(result)
+      })
       .catch((error) => {
         if (error.name === 'AbortError') return
         if (error.status === 401) {

@@ -15,7 +15,12 @@ export default function App() {
 
   useEffect(() => {
     api('/api/public/settings')
-      .then(setSettings)
+      .then((result) => {
+        if (!Array.isArray(result.services)) {
+          throw new Error('La respuesta de configuración de la API no tiene el formato esperado.')
+        }
+        setSettings(result)
+      })
       .catch((error) => setToast({ message: error.message, kind: 'error' }))
   }, [setToast])
 
