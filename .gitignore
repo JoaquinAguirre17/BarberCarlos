@@ -1,0 +1,5 @@
+BackEnd/node_modules/
+BackEnd/.env
+FrontEnd/BarberCarlos/node_modules/
+FrontEnd/BarberCarlos/dist/
+npm-debug.log*
