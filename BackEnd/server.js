@@ -23,6 +23,7 @@ if (!process.env.MONGODB_URI || !jwtSecret || !ownerEmail || (!ownerPassword && 
   throw new Error("Configura MONGODB_URI, JWT_SECRET, OWNER_EMAIL y OWNER_PASSWORD o OWNER_PASSWORD_HASH.");
 }
 
+app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json({ limit: "20kb" }));
