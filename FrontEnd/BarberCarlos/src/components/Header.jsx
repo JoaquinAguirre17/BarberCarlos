@@ -7,7 +7,7 @@ export default function Header({ shopName, token, logout }) {
   return (
     <header className="topbar">
       <NavLink className="brand" to="/" aria-label="Barber Carlos, inicio">
-        <span className="brand-mark">BC</span>
+        <span className="brand-mark">KRATOS</span>
         <span>
           <strong>{(shopName || 'BARBER CARLOS').toUpperCase()}</strong>
           <small>EST. WITH PRECISION</small>
